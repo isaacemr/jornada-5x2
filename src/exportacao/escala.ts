@@ -1,7 +1,7 @@
 /** Exportação da escala em PDF e XLSX. */
 import { CORES_TURNO_ARGB } from '../componentes/EditorTurnos';
 import { duracaoTrabalhadaTurno } from '../dominio/cobertura';
-import { rotulosColunas } from '../dominio/escala';
+import { agruparPorTurno, rotulosColunas } from '../dominio/escala';
 import { formatarData, formatarDuracao, somarDias } from '../dominio/tempo';
 import { FOLGA, type EscalaSetor, type Funcionario } from '../dominio/tipos';
 import { carregarExcelJS, ESTILO_CABECALHO, workbookParaBlob } from './exceljs';
@@ -13,6 +13,26 @@ export interface TabelaEscala {
   colunas: string[];
   linhas: { nome: string; celulas: string[]; horasPorSemana: string[] }[];
   legenda: { sigla: string; descricao: string; indice: number }[];
+  /** Funcionários separados por turno em cada semana (como na tela). */
+  gruposPorSemana: GrupoTurno[][];
+  /** Separação pelo turno mais trabalhado no período todo (planilha, com todas as semanas lado a lado). */
+  gruposPeriodo: GrupoTurno[];
+}
+
+export interface GrupoTurno {
+  titulo: string;
+  /** Índice do turno (cor); -1 = só folgas. */
+  indice: number;
+  /** Posições em `linhas`. */
+  linhas: number[];
+}
+
+function gruposDaEscala(e: EscalaSetor, semana: number | null): GrupoTurno[] {
+  return agruparPorTurno(e.linhas, e.turnos, semana).map((g) => ({
+    titulo: `${g.turno ? `${g.turno.nome} (${g.turno.inicio}–${g.turno.fim})` : semana === null ? 'Folga em todo o período' : 'Folga a semana toda'} · ${g.itens.length} funcionário(s)`,
+    indice: g.indice,
+    linhas: g.itens.map((i) => i.li),
+  }));
 }
 
 /** Sigla curta do turno para caber na célula (primeiras letras); turnos sem nome próprio aparecem como "Turno N". */
@@ -58,6 +78,8 @@ export function montarTabelaEscala(e: EscalaSetor, funcionarios: Funcionario[]):
       ...e.turnos.map((t, i) => ({ sigla: siglas[i], descricao: `${t.nome}: ${t.inicio}-${t.fim} (intervalo ${t.intervaloMin} min)`, indice: i })),
       { sigla: 'F', descricao: 'Folga (repouso semanal)', indice: -1 },
     ],
+    gruposPorSemana: Array.from({ length: e.semanas }, (_, w) => gruposDaEscala(e, w)),
+    gruposPeriodo: gruposDaEscala(e, null),
   };
 }
 
@@ -69,6 +91,8 @@ const RGB_TURNO: [number, number, number][] = [
   [255, 228, 230],
 ];
 
+const COR_FOLGA: [number, number, number] = [226, 232, 240];
+
 export async function pdfEscala(e: EscalaSetor, funcionarios: Funcionario[], empresa: string): Promise<Blob> {
   const t = montarTabelaEscala(e, funcionarios);
   const doc = await criarPdf('l');
@@ -78,13 +102,26 @@ export async function pdfEscala(e: EscalaSetor, funcionarios: Funcionario[], emp
     await tabela(doc, {
       startY: y,
       head: [['Funcionário', ...t.colunas.slice(w * 7, w * 7 + 7), 'Horas']],
-      body: t.linhas.map((l) => [l.nome, ...l.celulas.slice(w * 7, w * 7 + 7), l.horasPorSemana[w]]),
+      // Uma linha de título para cada turno, seguida das pessoas daquele turno na semana.
+      body: t.gruposPorSemana[w].flatMap((g) => [
+        [
+          {
+            content: g.titulo,
+            colSpan: 9,
+            styles: { halign: 'left' as const, fontStyle: 'bold' as const, fillColor: g.indice === -1 ? COR_FOLGA : RGB_TURNO[g.indice % RGB_TURNO.length] },
+          },
+        ],
+        ...g.linhas.map((i) => {
+          const l = t.linhas[i];
+          return [l.nome, ...l.celulas.slice(w * 7, w * 7 + 7), l.horasPorSemana[w]];
+        }),
+      ]),
       styles: { fontSize: 8, halign: 'center' },
       columnStyles: { 0: { halign: 'left', cellWidth: 55 } },
       didParseCell: (d) => {
         if (d.section !== 'body' || d.column.index === 0 || d.column.index > 7) return;
         const i = siglaIndice.get(String(d.cell.raw));
-        if (i === -1) d.cell.styles.fillColor = [226, 232, 240];
+        if (i === -1) d.cell.styles.fillColor = COR_FOLGA;
         else if (i !== undefined) d.cell.styles.fillColor = RGB_TURNO[i % RGB_TURNO.length];
       },
     });
@@ -108,15 +145,24 @@ export async function xlsxEscala(e: EscalaSetor, funcionarios: Funcionario[], em
   const cab = ws.addRow(['Funcionário', ...t.colunas, ...t.linhas[0]?.horasPorSemana.map((_, w) => `Horas sem. ${w + 1}`) ?? []]);
   cab.eachCell((c) => Object.assign(c, { style: ESTILO_CABECALHO }));
   const siglaIndice = new Map(t.legenda.map((l) => [l.sigla, l.indice]));
-  for (const l of t.linhas) {
-    const r = ws.addRow([l.nome, ...l.celulas, ...l.horasPorSemana]);
-    l.celulas.forEach((s, i) => {
-      const idx = siglaIndice.get(s);
-      const cor = idx === -1 ? 'FFE2E8F0' : idx !== undefined ? CORES_TURNO_ARGB[idx % CORES_TURNO_ARGB.length] : undefined;
-      const cel = r.getCell(i + 2);
-      cel.alignment = { horizontal: 'center' };
-      if (cor) cel.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: cor } };
-    });
+  const corDe = (idx: number | undefined) => (idx === -1 ? 'FFE2E8F0' : idx !== undefined ? CORES_TURNO_ARGB[idx % CORES_TURNO_ARGB.length] : undefined);
+  const ultimaColuna = 1 + t.colunas.length + (t.linhas[0]?.horasPorSemana.length ?? 0);
+  // Todas as semanas ficam lado a lado: cada pessoa entra no turno em que mais trabalha no período.
+  for (const g of t.gruposPeriodo) {
+    const titulo = ws.addRow([g.titulo]);
+    ws.mergeCells(titulo.number, 1, titulo.number, ultimaColuna);
+    titulo.font = { bold: true };
+    titulo.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: corDe(g.indice)! } };
+    for (const i of g.linhas) {
+      const l = t.linhas[i];
+      const r = ws.addRow([l.nome, ...l.celulas, ...l.horasPorSemana]);
+      l.celulas.forEach((s, c) => {
+        const cor = corDe(siglaIndice.get(s));
+        const cel = r.getCell(c + 2);
+        cel.alignment = { horizontal: 'center' };
+        if (cor) cel.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: cor } };
+      });
+    }
   }
   ws.getColumn(1).width = 30;
   for (let i = 2; i <= t.colunas.length + 1; i++) ws.getColumn(i).width = 10;

@@ -4,6 +4,7 @@ import { funcionariosExemplo } from '../dados/exemplo';
 import { lerXLSX } from '../dados/importacao';
 import { FOLGA, type EscalaSetor } from '../dominio/tipos';
 import { montarTabelaEscala, pdfEscala, siglasUnicas, xlsxEscala } from './escala';
+import { carregarExcelJS } from './exceljs';
 import { pdfSeguro } from './pdf';
 
 const func = funcionariosExemplo().slice(0, 2);
@@ -33,6 +34,15 @@ describe('tabela da escala', () => {
     expect(t.periodo).toBe('13/12/2026 a 19/12/2026');
   });
 
+  it('separa os funcionários por turno, por semana e no período', () => {
+    const t = montarTabelaEscala(escala, func);
+    expect(t.gruposPorSemana[0].map((g) => [g.titulo, g.linhas])).toEqual([
+      ['Manhã (07:00–16:00) · 1 funcionário(s)', [0]],
+      ['Tarde (12:00–21:00) · 1 funcionário(s)', [1]],
+    ]);
+    expect(t.gruposPeriodo.map((g) => g.indice)).toEqual([0, 1]);
+  });
+
   it('gera siglas únicas', () => {
     expect(siglasUnicas(['Manhã', 'Manhã 2', 'F'])).toEqual(['MAN', 'MA2', 'F2']);
   });
@@ -54,6 +64,18 @@ describe('arquivos', () => {
     const b = await xlsxEscala(escala, func, 'Empresa Teste');
     const linhas = await lerXLSX(await b.arrayBuffer());
     expect(linhas.length).toBeGreaterThan(2);
+  });
+
+  it('XLSX traz um título para cada turno antes das pessoas', async () => {
+    const b = await xlsxEscala(escala, func, 'Empresa Teste');
+    const ExcelJS = await carregarExcelJS();
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await b.arrayBuffer());
+    const colunaA: string[] = [];
+    wb.worksheets[0].eachRow((r) => colunaA.push(String(r.getCell(1).value ?? '')));
+    const i = colunaA.indexOf('Manhã (07:00–16:00) · 1 funcionário(s)');
+    expect(i).toBeGreaterThan(0);
+    expect(colunaA.slice(i, i + 4)).toEqual(['Manhã (07:00–16:00) · 1 funcionário(s)', func[0].nome, 'Tarde (12:00–21:00) · 1 funcionário(s)', func[1].nome]);
   });
 
   it('remove símbolos que a fonte do PDF não tem', () => {
