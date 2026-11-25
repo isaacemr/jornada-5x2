@@ -56,13 +56,20 @@ export function siglasUnicas(nomes: string[]): string[] {
   });
 }
 
-export function montarTabelaEscala(e: EscalaSetor, funcionarios: Funcionario[]): TabelaEscala {
+export interface OpcoesExportacao {
+  /** Exporta só as pessoas deste turno (id). Vazio = todos os turnos. */
+  turnoId?: string;
+}
+
+export function montarTabelaEscala(e: EscalaSetor, funcionarios: Funcionario[], opcoes: OpcoesExportacao = {}): TabelaEscala {
+  const turnoSel = e.turnos.find((t) => t.id === opcoes.turnoId);
+  const so = (gs: GrupoTurno[]) => (turnoSel ? gs.filter((g) => g.indice === e.turnos.indexOf(turnoSel)) : gs);
   const siglas = siglasUnicas(e.turnos.map((t) => t.nome));
   const porId = new Map(e.turnos.map((t, i) => [t.id, { t, i, sigla: siglas[i] }]));
   const nomes = new Map(funcionarios.map((f) => [f.id, f.nome]));
   const fim = somarDias(e.inicio, e.semanas * 7 - 1);
   return {
-    titulo: `Escala — ${e.setor}`,
+    titulo: `Escala — ${e.setor}${turnoSel ? ` — turno ${turnoSel.nome}` : ''}`,
     periodo: `${formatarData(e.inicio)} a ${formatarData(fim)}`,
     colunas: rotulosColunas(e.inicio, e.semanas),
     linhas: e.linhas.map((l) => ({
@@ -78,8 +85,8 @@ export function montarTabelaEscala(e: EscalaSetor, funcionarios: Funcionario[]):
       ...e.turnos.map((t, i) => ({ sigla: siglas[i], descricao: `${t.nome}: ${t.inicio}-${t.fim} (intervalo ${t.intervaloMin} min)`, indice: i })),
       { sigla: 'F', descricao: 'Folga (repouso semanal)', indice: -1 },
     ],
-    gruposPorSemana: Array.from({ length: e.semanas }, (_, w) => gruposDaEscala(e, w)),
-    gruposPeriodo: gruposDaEscala(e, null),
+    gruposPorSemana: Array.from({ length: e.semanas }, (_, w) => so(gruposDaEscala(e, w))),
+    gruposPeriodo: so(gruposDaEscala(e, null)),
   };
 }
 
@@ -93,8 +100,8 @@ const RGB_TURNO: [number, number, number][] = [
 
 const COR_FOLGA: [number, number, number] = [226, 232, 240];
 
-export async function pdfEscala(e: EscalaSetor, funcionarios: Funcionario[], empresa: string): Promise<Blob> {
-  const t = montarTabelaEscala(e, funcionarios);
+export async function pdfEscala(e: EscalaSetor, funcionarios: Funcionario[], empresa: string, opcoes: OpcoesExportacao = {}): Promise<Blob> {
+  const t = montarTabelaEscala(e, funcionarios, opcoes);
   const doc = await criarPdf('l');
   let y = cabecalho(doc, t.titulo, `${empresa ? `${empresa} · ` : ''}Período: ${t.periodo}`);
   const siglaIndice = new Map(t.legenda.map((l) => [l.sigla, l.indice]));
@@ -103,7 +110,7 @@ export async function pdfEscala(e: EscalaSetor, funcionarios: Funcionario[], emp
       startY: y,
       head: [['Funcionário', ...t.colunas.slice(w * 7, w * 7 + 7), 'Horas']],
       // Uma linha de título para cada turno, seguida das pessoas daquele turno na semana.
-      body: t.gruposPorSemana[w].flatMap((g) => [
+      body: (t.gruposPorSemana[w].length ? t.gruposPorSemana[w] : [{ titulo: 'Ninguém neste turno nesta semana', indice: -1, linhas: [] }]).flatMap((g) => [
         [
           {
             content: g.titulo,
@@ -135,8 +142,8 @@ export async function pdfEscala(e: EscalaSetor, funcionarios: Funcionario[], emp
   return pdfParaBlob(doc);
 }
 
-export async function xlsxEscala(e: EscalaSetor, funcionarios: Funcionario[], empresa: string): Promise<Blob> {
-  const t = montarTabelaEscala(e, funcionarios);
+export async function xlsxEscala(e: EscalaSetor, funcionarios: Funcionario[], empresa: string, opcoes: OpcoesExportacao = {}): Promise<Blob> {
+  const t = montarTabelaEscala(e, funcionarios, opcoes);
   const ExcelJS = await carregarExcelJS();
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Escala', { views: [{ state: 'frozen', xSplit: 1, ySplit: 3 }] });

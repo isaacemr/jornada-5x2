@@ -43,6 +43,15 @@ describe('tabela da escala', () => {
     expect(t.gruposPeriodo.map((g) => g.indice)).toEqual([0, 1]);
   });
 
+  it('exporta só o turno selecionado', () => {
+    const t = montarTabelaEscala(escala, func, { turnoId: 't' });
+    expect(t.titulo).toBe('Escala — Caixa — turno Tarde');
+    expect(t.gruposPorSemana[0].map((g) => g.linhas)).toEqual([[1]]);
+    expect(t.gruposPeriodo.map((g) => g.titulo)).toEqual(['Tarde (12:00–21:00) · 1 funcionário(s)']);
+    // Turno inexistente: exporta todos.
+    expect(montarTabelaEscala(escala, func, { turnoId: 'x' }).gruposPeriodo).toHaveLength(2);
+  });
+
   it('gera siglas únicas', () => {
     expect(siglasUnicas(['Manhã', 'Manhã 2', 'F'])).toEqual(['MAN', 'MA2', 'F2']);
   });
@@ -57,6 +66,12 @@ describe('tabela da escala', () => {
 describe('arquivos', () => {
   it('gera PDF', async () => {
     const b = await pdfEscala(escala, func, 'Empresa Teste');
+    expect(b.size).toBeGreaterThan(1000);
+  });
+
+  it('gera PDF de um turno, mesmo sem ninguém nele na semana', async () => {
+    const vazio = { ...escala, turnos: [...escala.turnos, { id: 'n', nome: 'Noite', inicio: '22:00', fim: '06:00', intervaloMin: 60 }] };
+    const b = await pdfEscala(vazio, func, 'Empresa Teste', { turnoId: 'n' });
     expect(b.size).toBeGreaterThan(1000);
   });
 

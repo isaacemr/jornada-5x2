@@ -68,6 +68,8 @@ export default function MontadorEscala() {
   const [confirmarSugestao, setConfirmarSugestao] = useState(false);
   const [msg, setMsg] = useState('');
   const [exportando, setExportando] = useState(false);
+  /** Turno a exportar ('' = todos). */
+  const [turnoExportar, setTurnoExportar] = useState('');
 
   const setores = useMemo(() => [...new Set((funcionarios ?? []).map((f) => f.setor))].filter(Boolean).sort(), [funcionarios]);
   const setor = params.get('setor') ?? setores[0] ?? '';
@@ -216,8 +218,13 @@ export default function MontadorEscala() {
     setExportando(true);
     try {
       const mod = await import('../../exportacao/escala');
-      const blob = tipo === 'pdf' ? await mod.pdfEscala(escala, equipe, empresa?.razaoSocial ?? '') : await mod.xlsxEscala(escala, equipe, empresa?.razaoSocial ?? '');
-      baixarBlob(blob, `escala-${nomeSeguro(escala.setor)}-${escala.inicio}.${tipo}`);
+      const turno = escala.turnos.find((t) => t.id === turnoExportar);
+      const opcoes = { turnoId: turno?.id };
+      const blob =
+        tipo === 'pdf'
+          ? await mod.pdfEscala(escala, equipe, empresa?.razaoSocial ?? '', opcoes)
+          : await mod.xlsxEscala(escala, equipe, empresa?.razaoSocial ?? '', opcoes);
+      baixarBlob(blob, `escala-${nomeSeguro(escala.setor)}${turno ? `-${nomeSeguro(turno.nome)}` : ''}-${escala.inicio}.${tipo}`);
     } finally {
       setExportando(false);
     }
@@ -281,10 +288,17 @@ export default function MontadorEscala() {
                 </div>
               </div>
             </div>
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-wrap items-end gap-2">
               <Botao variante="secundario" onClick={() => setConfirmarSugestao(true)} disabled={!cobertura}>
                 Gerar revezamento automático
               </Botao>
+              <CampoSelect
+                rotulo="Exportar"
+                className="min-w-48"
+                value={escala.turnos.some((t) => t.id === turnoExportar) ? turnoExportar : ''}
+                onChange={(e) => setTurnoExportar(e.target.value)}
+                opcoes={[{ valor: '', texto: 'Todos os turnos' }, ...escala.turnos.map((t) => ({ valor: t.id, texto: `Só ${t.nome} (${t.inicio}–${t.fim})` }))]}
+              />
               <Botao variante="secundario" onClick={() => void exportar('pdf')} disabled={exportando}>
                 Exportar PDF
               </Botao>
