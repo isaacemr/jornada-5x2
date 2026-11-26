@@ -6,12 +6,12 @@ import { Botao } from './ui/Botao';
 
 export const CORES_TURNO = [
   'bg-amber-100 text-amber-950 border-amber-700',
-  'bg-violet-100 text-violet-950 border-violet-700',
-  'bg-green-100 text-green-950 border-green-700',
-  'bg-sky-100 text-sky-950 border-sky-700',
   'bg-red-100 text-red-950 border-red-700',
+  'bg-sky-100 text-sky-950 border-sky-700',
+  'bg-green-100 text-green-950 border-green-700',
+  'bg-violet-100 text-violet-950 border-violet-700',
 ];
-export const CORES_TURNO_ARGB = ['FFFEF3C7', 'FFEDE9FE', 'FFDCFCE7', 'FFE0F2FE', 'FFFEE2E2'];
+export const CORES_TURNO_ARGB = ['FFFEF3C7', 'FFFEE2E2', 'FFE0F2FE', 'FFDCFCE7', 'FFEDE9FE'];
 export const corTurno = (i: number) => CORES_TURNO[i % CORES_TURNO.length];
 
 export function novoTurno(comDemanda: true): TurnoCobertura;
