@@ -9,9 +9,9 @@ export const CORES_TURNO = [
   'bg-violet-100 text-violet-950 border-violet-700',
   'bg-green-100 text-green-950 border-green-700',
   'bg-sky-100 text-sky-950 border-sky-700',
-  'bg-rose-100 text-rose-950 border-rose-700',
+  'bg-red-100 text-red-950 border-red-700',
 ];
-export const CORES_TURNO_ARGB = ['FFFEF3C7', 'FFEDE9FE', 'FFDCFCE7', 'FFE0F2FE', 'FFFFE4E6'];
+export const CORES_TURNO_ARGB = ['FFFEF3C7', 'FFEDE9FE', 'FFDCFCE7', 'FFE0F2FE', 'FFFEE2E2'];
 export const corTurno = (i: number) => CORES_TURNO[i % CORES_TURNO.length];
 
 export function novoTurno(comDemanda: true): TurnoCobertura;

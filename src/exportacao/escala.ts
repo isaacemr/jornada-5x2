@@ -95,7 +95,7 @@ const RGB_TURNO: [number, number, number][] = [
   [237, 233, 254],
   [220, 252, 231],
   [224, 242, 254],
-  [255, 228, 230],
+  [254, 226, 226],
 ];
 
 const COR_FOLGA: [number, number, number] = [226, 232, 240];
