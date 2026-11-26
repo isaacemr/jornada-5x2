@@ -7,7 +7,17 @@ import { db } from '../../dados/db';
 import { agoraISO } from '../../dados/padroes';
 import { limitesParaCobertura } from '../../dominio/cobertura';
 import { domingoACadaSemanas } from '../../dominio/domingos';
-import { agruparPorTurno, contarCobertura, domingoDaSemana, rotulosColunas, sugerirEscala, validarLinha, type ProblemaLinha } from '../../dominio/escala';
+import {
+  agruparPorTurno,
+  aplicarFolgasFixas,
+  contarCobertura,
+  diasFolgaFixa,
+  domingoDaSemana,
+  rotulosColunas,
+  sugerirEscala,
+  validarLinha,
+  type ProblemaLinha,
+} from '../../dominio/escala';
 import { hojeISO, paraMinutos } from '../../dominio/tempo';
 import { DIAS_SEMANA, FOLGA, type EscalaSetor, type Funcionario, type TurnoBase, type TurnoCobertura } from '../../dominio/tipos';
 import { baixarBlob, nomeSeguro } from '../../exportacao/baixar';
@@ -74,6 +84,8 @@ export default function MontadorEscala() {
   const setores = useMemo(() => [...new Set((funcionarios ?? []).map((f) => f.setor))].filter(Boolean).sort(), [funcionarios]);
   const setor = params.get('setor') ?? setores[0] ?? '';
   const equipe = useMemo(() => (funcionarios ?? []).filter((f) => f.setor === setor), [funcionarios, setor]);
+  // Folga fixa de cada pessoa (dias de folga da jornada atual no cadastro): travada na escala.
+  const fixas = useMemo(() => new Map(equipe.map((f) => [f.id, diasFolgaFixa(f)])), [equipe]);
   const cobertura = coberturas?.find((c) => c.id === setor);
   // Regra dos homens; mulheres seguem o revezamento quinzenal (veja domingoACadaSemanas).
   const N = empresa?.config.domingoFolgaACadaSemanas ?? REGRAS.domingos.homensRegraGeral;
@@ -118,9 +130,9 @@ export default function MontadorEscala() {
     const linhas = e.linhas.filter((l) => ids.has(l.funcionarioId));
     // Quem entrou no setor depois: começa pelos próprios horários (e pelo turno do cadastro, se houver).
     for (const f of equipe) if (!linhas.some((l) => l.funcionarioId === f.id)) linhas.push(...linhasDasGrades([f], e.turnos, e.semanas));
-    setEscala({ ...e, linhas });
+    setEscala({ ...e, linhas: aplicarFolgasFixas(linhas, fixas) });
     setSemana(0);
-  }, [escalas, coberturas, funcionarios, setor, escala?.setor, equipe, cobertura, N, prazos]);
+  }, [escalas, coberturas, funcionarios, setor, escala?.setor, equipe, fixas, cobertura, N, prazos]);
 
   // Sugestão vinda da calculadora (?sugerir=1): aplica uma vez quando a escala do setor é carregada.
   useEffect(() => {
@@ -163,7 +175,7 @@ export default function MontadorEscala() {
   function aplicarSugestao() {
     if (!escala || !cobertura) return;
     const turnos: TurnoCobertura[] = cobertura.turnos;
-    const linhas = sugerirEscala(equipe, turnos, escala.semanas, N, Lescala);
+    const linhas = aplicarFolgasFixas(sugerirEscala(equipe, turnos, escala.semanas, N, Lescala), fixas);
     setEscala({ ...escala, turnos: turnos.map(({ demanda: _d, ...t }) => t), linhas });
     setMsg('Escala sugerida gerada a partir da calculadora de cobertura. Ajuste à vontade.');
     setConfirmarSugestao(false);
@@ -180,8 +192,14 @@ export default function MontadorEscala() {
     const i = ordem.indexOf(atual);
     return ordem[(i + 1) % ordem.length];
   };
+  const travada = (linha: number, col: number) => !!escala && (fixas.get(escala.linhas[linha]?.funcionarioId)?.includes(col % 7) ?? false);
+  const AVISO_TRAVADA = 'Folga fixa: definida na jornada atual do cadastro. Para mudar, edite o funcionário em 1. Funcionários.';
   const setCelula = (linha: number, col: number, valor: string) => {
     if (!escala) return;
+    if (travada(linha, col)) {
+      setMsg(AVISO_TRAVADA);
+      return;
+    }
     setEscala({ ...escala, linhas: escala.linhas.map((l, i) => (i === linha ? { ...l, celulas: l.celulas.map((c, j) => (j === col ? valor : c)) } : l)) });
   };
 
@@ -190,6 +208,10 @@ export default function MontadorEscala() {
     const [la, ca] = String(ev.active.id).split(':').map(Number);
     const [lb, cb] = String(ev.over.id).split(':').map(Number);
     if (la === lb && ca === cb) return;
+    if (travada(la, ca) || travada(lb, cb)) {
+      setMsg(AVISO_TRAVADA);
+      return;
+    }
     if (la !== lb && ca !== cb) {
       setMsg('Arraste dentro da mesma linha (troca dias da pessoa) ou da mesma coluna (troca turnos entre pessoas no mesmo dia).');
       return;
@@ -349,6 +371,12 @@ export default function MontadorEscala() {
               </span>
             ))}
             <span className="rounded border border-slate-400 bg-slate-200 px-2 py-1">Folga</span>
+            <span className="inline-flex items-center gap-1 rounded border border-dashed border-slate-500 bg-slate-300 px-2 py-1">
+              <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3 w-3 shrink-0 fill-current">
+                <path d="M4 7V5a4 4 0 1 1 8 0v2h.5A1.5 1.5 0 0 1 14 8.5v5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-5A1.5 1.5 0 0 1 3.5 7H4Zm2 0h4V5a2 2 0 1 0-4 0v2Z" />
+              </svg>
+              Folga fixa (muda só no cadastro do funcionário)
+            </span>
           </div>
 
           {vista === 'semana' && (
@@ -437,9 +465,14 @@ export default function MontadorEscala() {
                                     <Celula
                                       id={`${li}:${col}`}
                                       texto={turno ? turno.nome : 'Folga'}
+                                      travada={travada(li, col)}
                                       classe={turno ? corTurno(ti!) : 'bg-slate-200 text-slate-800 border-slate-400'}
                                       erro={comErro}
-                                      rotulo={`${nomes.get(l.funcionarioId)}, ${colunas[col]}: ${turno ? `${turno.nome} ${turno.inicio}–${turno.fim}` : 'folga'}. Clique para alternar.`}
+                                      rotulo={
+                                        travada(li, col)
+                                          ? `${nomes.get(l.funcionarioId)}, ${colunas[col]}: folga fixa do cadastro. Para mudar, edite o funcionário.`
+                                          : `${nomes.get(l.funcionarioId)}, ${colunas[col]}: ${turno ? `${turno.nome} ${turno.inicio}–${turno.fim}` : 'folga'}. Clique para alternar.`
+                                      }
                                       onClick={() => setCelula(li, col, ciclo(c))}
                                     />
                                   </td>
@@ -506,9 +539,26 @@ export default function MontadorEscala() {
   );
 }
 
-function Celula({ id, texto, classe, erro, rotulo, onClick }: { id: string; texto: string; classe: string; erro: boolean; rotulo: string; onClick: () => void }) {
-  const drag = useDraggable({ id });
-  const drop = useDroppable({ id });
+function Celula({
+  id,
+  texto,
+  classe,
+  erro,
+  rotulo,
+  onClick,
+  travada = false,
+}: {
+  id: string;
+  texto: string;
+  classe: string;
+  erro: boolean;
+  rotulo: string;
+  onClick: () => void;
+  /** Folga fixa do cadastro: não alterna nem entra no arraste. */
+  travada?: boolean;
+}) {
+  const drag = useDraggable({ id, disabled: travada });
+  const drop = useDroppable({ id, disabled: travada });
   const estilo = drag.transform ? { transform: `translate3d(${drag.transform.x}px, ${drag.transform.y}px, 0)`, zIndex: 20, position: 'relative' as const } : undefined;
   return (
     <button
@@ -519,12 +569,19 @@ function Celula({ id, texto, classe, erro, rotulo, onClick }: { id: string; text
       }}
       {...drag.listeners}
       aria-label={rotulo}
+      aria-disabled={travada || undefined}
+      title={travada ? 'Folga fixa do cadastro' : undefined}
       onClick={onClick}
       style={estilo}
-      className={`flex min-h-11 w-full touch-none items-center justify-center rounded border px-1 text-xs font-medium select-none ${classe} ${
-        erro ? 'ring-2 ring-red-700' : ''
-      } ${drop.isOver ? 'outline-2 outline-marca-700' : ''} ${drag.isDragging ? 'opacity-80 shadow-lg' : ''}`}
+      className={`flex min-h-11 w-full touch-none items-center justify-center gap-1 rounded border px-1 text-xs font-medium select-none ${
+        travada ? 'cursor-not-allowed border-dashed border-slate-500 bg-slate-300 text-slate-800' : classe
+      } ${erro ? 'ring-2 ring-red-700' : ''} ${drop.isOver ? 'outline-2 outline-marca-700' : ''} ${drag.isDragging ? 'opacity-80 shadow-lg' : ''}`}
     >
+      {travada && (
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3 w-3 shrink-0 fill-current">
+          <path d="M4 7V5a4 4 0 1 1 8 0v2h.5A1.5 1.5 0 0 1 14 8.5v5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-5A1.5 1.5 0 0 1 3.5 7H4Zm2 0h4V5a2 2 0 1 0-4 0v2Z" />
+        </svg>
+      )}
       {texto}
     </button>
   );

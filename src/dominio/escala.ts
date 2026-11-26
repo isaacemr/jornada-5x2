@@ -123,6 +123,27 @@ export function turnosPorSetor(
   return m;
 }
 
+/**
+ * Folga fixa: dias da semana (0 = domingo) sem trabalho na jornada atual do cadastro (1. Funcionários).
+ * Na escala, ficam travados como folga e só mudam editando o cadastro. Sem efeito para 12x36
+ * (as folgas alternam) e para cadastros sem nenhum horário.
+ */
+export function diasFolgaFixa(f: Pick<Funcionario, 'gradeAtual' | 'escalaAtual'>): number[] {
+  if (f.escalaAtual === '12x36') return [];
+  const trabalha = DIAS_SEMANA.map((d) => f.gradeAtual[d].trabalha);
+  if (!trabalha.some(Boolean)) return [];
+  return trabalha.flatMap((t, i) => (t ? [] : [i]));
+}
+
+/** Põe folga nos dias fixos de cada pessoa, em todas as semanas. */
+export function aplicarFolgasFixas<L extends { funcionarioId: string; celulas: CelulaEscala[] }>(linhas: L[], fixas: Map<string, number[]>): L[] {
+  return linhas.map((l) => {
+    const dias = fixas.get(l.funcionarioId);
+    if (!dias?.length) return l;
+    return { ...l, celulas: l.celulas.map((c, i) => (dias.includes(i % 7) ? FOLGA : c)) };
+  });
+}
+
 /** Troca o turno de todos os dias trabalhados da linha (as folgas ficam onde estão). */
 export function aplicarTurnoNaLinha(celulas: CelulaEscala[], turnoId: string): CelulaEscala[] {
   return celulas.map((c) => (c === FOLGA ? c : turnoId));
@@ -180,6 +201,7 @@ export function sugerirEscala(
       semanas,
       domingoFolgaACadaSemanas: N,
       domingoPorPessoa: grupo.map((f) => regraDaPessoa(f.sexo, N)),
+      folgasFixas: grupo.map(diasFolgaFixa),
       folgasPorSemana: 7 - dims[i].diasPorPessoa,
       deslocamento: i,
     });

@@ -8,7 +8,7 @@ import {
   gerarRevezamento,
   limitesParaCobertura,
 } from './cobertura';
-import { agruparPorTurno, aplicarTurnoNaLinha, contarCobertura, domingoDaSemana, rotulosColunas, sugerirEscala, turnosPorSetor, validarLinha } from './escala';
+import { agruparPorTurno, aplicarFolgasFixas, aplicarTurnoNaLinha, contarCobertura, diasFolgaFixa, domingoDaSemana, rotulosColunas, sugerirEscala, turnosPorSetor, validarLinha } from './escala';
 import { FOLGA, type DiaSemana, type TurnoCobertura } from './tipos';
 
 const dem = (semana: number, sab: number, dom: number): Record<DiaSemana, number> => ({ dom, seg: semana, ter: semana, qua: semana, qui: semana, sex: semana, sab });
@@ -154,6 +154,44 @@ describe('montador de escala', () => {
     expect(contarCobertura([{ celulas: [M, FOLGA] }, { celulas: [M, M] }], M, 2)).toEqual([2, 1]);
     expect(rotulosColunas('2026-12-13', 1)[0]).toBe('Dom 13/12');
     expect(domingoDaSemana('2026-12-16')).toBe('2026-12-13');
+  });
+
+  it('folga fixa: dias de folga da jornada atual do cadastro', () => {
+    const [ana] = funcionariosExemplo(); // 6x1 com folga na quarta
+    expect(diasFolgaFixa(ana)).toEqual([3]);
+    expect(diasFolgaFixa({ ...ana, escalaAtual: '12x36' })).toEqual([]);
+    const semHorario = { ...ana, gradeAtual: Object.fromEntries(Object.entries(ana.gradeAtual).map(([d, v]) => [d, { ...v, trabalha: false }])) as typeof ana.gradeAtual };
+    expect(diasFolgaFixa(semHorario)).toEqual([]);
+  });
+
+  it('aplica a folga fixa em todas as semanas', () => {
+    const linhas = [{ funcionarioId: 'a', celulas: Array(14).fill('m') }, { funcionarioId: 'b', celulas: Array(14).fill('m') }];
+    const r = aplicarFolgasFixas(linhas, new Map([['a', [3]]]));
+    expect(r[0].celulas.flatMap((c, i) => (c === FOLGA ? [i] : []))).toEqual([3, 10]);
+    expect(r[1]).toBe(linhas[1]);
+  });
+
+  it('o revezamento mantém a folga fixa e completa as 2 folgas', () => {
+    const r = gerarRevezamento({ pessoas: 4, demanda: dem(2, 2, 2), semanas: 4, domingoFolgaACadaSemanas: 3, folgasFixas: [[3], [], [0], []] });
+    for (const sem of r.trabalha) {
+      expect(sem[0][3]).toBe(false); // pessoa 0 sempre folga na quarta
+      expect(sem[2][0]).toBe(false); // pessoa 2 sempre folga no domingo
+      for (const p of sem) expect(p.filter((x) => !x).length).toBeGreaterThanOrEqual(2);
+    }
+    expect(r.totalDescoberto).toBe(0);
+  });
+
+  it('a escala sugerida respeita a folga fixa de cada pessoa', () => {
+    const caixa = funcionariosExemplo().filter((f) => f.setor === 'Caixa');
+    const turnos: TurnoCobertura[] = [
+      { ...t1, demanda: dem(2, 2, 1) },
+      { id: 'tt', nome: 'Tarde', inicio: '12:36', fim: '21:00', intervaloMin: 60, demanda: dem(1, 2, 0) },
+    ];
+    const linhas = sugerirEscala(caixa, turnos, 4, 3, { ...L1, limiteDiarioMin: 600 });
+    for (const l of linhas) {
+      const f = caixa.find((x) => x.id === l.funcionarioId)!;
+      for (const d of diasFolgaFixa(f)) for (let w = 0; w < 4; w++) expect(l.celulas[w * 7 + d], `${f.nome} dia ${d}`).toBe(FOLGA);
+    }
   });
 
   it('troca o turno dos dias trabalhados e mantém as folgas', () => {

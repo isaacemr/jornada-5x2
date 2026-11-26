@@ -24,6 +24,8 @@ export interface ParamsRevezamento {
   domingoFolgaACadaSemanas: number;
   /** Regra de cada pessoa, quando difere (mulheres: 2). Sem isto, todos seguem `domingoFolgaACadaSemanas`. */
   domingoPorPessoa?: number[];
+  /** Dias da semana (0 = domingo) em que cada pessoa folga sempre — a folga fixa do cadastro. */
+  folgasFixas?: number[][];
   /** Folgas por semana (padrão 2 = escala 5x2). */
   folgasPorSemana?: number;
   /** Deslocamento para variar quem folga primeiro (útil com vários turnos). */
@@ -64,22 +66,30 @@ export function gerarRevezamento(p: ParamsRevezamento): Revezamento {
     const t = Array.from({ length: n }, () => Array<boolean>(7).fill(true));
     const folgas = Array<number>(n).fill(0);
 
-    // Dias sem operação: todos folgam.
+    // Dias sem operação: todos folgam. Depois, a folga fixa de cada pessoa.
     dem.forEach((q, d) => {
       if (q === 0) for (let i = 0; i < n; i++) {
         t[i][d] = false;
         folgas[i]++;
       }
     });
+    for (let i = 0; i < n; i++)
+      for (const d of p.folgasFixas?.[i] ?? []) {
+        if (d < 0 || d > 6 || !t[i][d]) continue;
+        t[i][d] = false;
+        folgas[i]++;
+      }
 
     // Domingo: folga primeiro quem não pode mais esperar (estouraria a própria regra); depois, quem já usou
     // a maior parte da espera permitida. Com a mesma regra para todos, é quem está há mais tempo sem folgar.
     if (dem[0] > 0) {
-      const k = Math.max(0, n - dem[0]);
+      // Quem já folga no domingo pela folga fixa ocupa parte das k folgas.
+      const jaFolgam = [...Array(n).keys()].filter((i) => !t[i][0]).length;
+      const k = Math.max(0, n - dem[0] - jaFolgam);
       const margem = (i: number) => regra[i] - 1 - desdeDomingo[i];
       const usado = (i: number) => (regra[i] <= 1 ? Infinity : desdeDomingo[i] / (regra[i] - 1));
       const urgente = (i: number) => (margem(i) <= 0 ? 0 : 1);
-      const ordem = [...Array(n).keys()].sort(
+      const ordem = [...Array(n).keys()].filter((i) => t[i][0]).sort(
         (a, b) =>
           urgente(a) - urgente(b) ||
           (urgente(a) === 0 ? margem(a) - margem(b) || regra[a] - regra[b] : usado(b) - usado(a)) ||

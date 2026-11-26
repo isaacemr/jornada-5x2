@@ -248,7 +248,11 @@ export default function FormFuncionario() {
 
           <Cartao
             titulo="Jornada atual"
-            descricao={f.escalaAtual === '12x36' ? 'Para 12x36, informe uma semana típica; o diagnóstico usa a média contratual.' : 'Informe os horários de uma semana típica.'}
+            descricao={
+              f.escalaAtual === '12x36'
+                ? 'Para 12x36, informe uma semana típica; o diagnóstico usa a média contratual.'
+                : 'Informe os horários de uma semana típica. Os dias de folga marcados aqui ficam fixos (travados) na escala de Opções de horário.'
+            }
           >
             <EditorGradeSemanal
               grade={f.gradeAtual}
