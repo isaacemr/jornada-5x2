@@ -5,13 +5,13 @@ import { DIAS_SEMANA, NOME_DIA_CURTO, type DiaSemana, type TurnoBase, type Turno
 import { Botao } from './ui/Botao';
 
 export const CORES_TURNO = [
-  'bg-sky-100 text-sky-950 border-sky-700',
+  'bg-green-100 text-green-950 border-green-700',
   'bg-amber-100 text-amber-950 border-amber-700',
   'bg-violet-100 text-violet-950 border-violet-700',
-  'bg-teal-100 text-teal-950 border-teal-700',
+  'bg-sky-100 text-sky-950 border-sky-700',
   'bg-rose-100 text-rose-950 border-rose-700',
 ];
-export const CORES_TURNO_ARGB = ['FFE0F2FE', 'FFFEF3C7', 'FFEDE9FE', 'FFCCFBF1', 'FFFFE4E6'];
+export const CORES_TURNO_ARGB = ['FFDCFCE7', 'FFFEF3C7', 'FFEDE9FE', 'FFE0F2FE', 'FFFFE4E6'];
 export const corTurno = (i: number) => CORES_TURNO[i % CORES_TURNO.length];
 
 export function novoTurno(comDemanda: true): TurnoCobertura;

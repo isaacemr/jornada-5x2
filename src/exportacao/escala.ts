@@ -91,10 +91,10 @@ export function montarTabelaEscala(e: EscalaSetor, funcionarios: Funcionario[], 
 }
 
 const RGB_TURNO: [number, number, number][] = [
-  [224, 242, 254],
+  [220, 252, 231],
   [254, 243, 199],
   [237, 233, 254],
-  [204, 251, 241],
+  [224, 242, 254],
   [255, 228, 230],
 ];
 
