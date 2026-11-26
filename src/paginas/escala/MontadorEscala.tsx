@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { REGRAS } from '../../config/regras-ec141';
 import { db } from '../../dados/db';
 import { agoraISO } from '../../dados/padroes';
-import { limitesParaCobertura } from '../../dominio/cobertura';
+import { limitesParaCobertura, type LimitesCobertura } from '../../dominio/cobertura';
 import { domingoACadaSemanas } from '../../dominio/domingos';
 import {
   agruparPorTurno,
@@ -26,6 +26,7 @@ import { corTurno, EditorTurnos, novoTurno } from '../../componentes/EditorTurno
 import { Botao, BotaoLink } from '../../componentes/ui/Botao';
 import { Alerta, CabecalhoPagina, Carregando, Cartao, Modal, severidadeParaAlerta } from '../../componentes/ui/Basicos';
 import { CampoSelect, CampoTexto } from '../../componentes/ui/Campos';
+import { ajudaProblema } from './ajudaProblemas';
 
 /** Turnos a partir das grades dos funcionários (horários distintos mais comuns). */
 function turnosDasGrades(equipe: Funcionario[]): TurnoBase[] {
@@ -77,6 +78,8 @@ export default function MontadorEscala() {
   const [semana, setSemana] = useState(0);
   const [confirmarSugestao, setConfirmarSugestao] = useState(false);
   const [msg, setMsg] = useState('');
+  /** Problemas de uma pessoa numa semana, abertos ao clicar em "N erro(s)". */
+  const [detalhe, setDetalhe] = useState<{ funcionarioId: string; semana: number; problemas: ProblemaLinha[] } | null>(null);
   const [exportando, setExportando] = useState(false);
   /** Turno a exportar ('' = todos). */
   const [turnoExportar, setTurnoExportar] = useState('');
@@ -480,7 +483,15 @@ export default function MontadorEscala() {
                               })}
                               <td className="p-1 text-center">
                                 {erros ? (
-                                  <span className="font-semibold text-red-800">{erros} erro(s)</span>
+                                  <button
+                                    type="button"
+                                    className="min-h-11 font-semibold text-red-800 underline underline-offset-2 hover:text-red-900"
+                                    aria-haspopup="dialog"
+                                    aria-label={`${erros} erro(s) de ${nomes.get(l.funcionarioId)} na semana ${w + 1}: ver explicação`}
+                                    onClick={() => setDetalhe({ funcionarioId: l.funcionarioId, semana: w, problemas: probs })}
+                                  >
+                                    {erros} erro(s)
+                                  </button>
                                 ) : (
                                   <span className="text-marca-800">OK</span>
                                 )}
@@ -525,6 +536,14 @@ export default function MontadorEscala() {
           </DndContext>
         </div>
       )}
+
+      <Modal
+        aberto={detalhe !== null}
+        aoFechar={() => setDetalhe(null)}
+        titulo={detalhe ? `${nomes.get(detalhe.funcionarioId) ?? 'Funcionário'} — semana ${detalhe.semana + 1}` : ''}
+      >
+        {detalhe && <DetalheProblemas problemas={detalhe.problemas} limites={Lescala} funcionarioId={detalhe.funcionarioId} />}
+      </Modal>
 
       <Modal aberto={confirmarSugestao} aoFechar={() => setConfirmarSugestao(false)} titulo="Gerar revezamento automático?">
         <p className="mb-4">A escala atual deste setor será substituída por uma sugestão baseada na calculadora de cobertura. Deseja continuar?</p>
@@ -584,6 +603,46 @@ function Celula({
       )}
       {texto}
     </button>
+  );
+}
+
+/** Explica cada tipo de problema da pessoa na semana e como ajustar. */
+function DetalheProblemas({ problemas, limites, funcionarioId }: { problemas: ProblemaLinha[]; limites: LimitesCobertura; funcionarioId: string }) {
+  const ordem = { erro: 0, aviso: 1, info: 2 } as const;
+  const codigos = [...new Set([...problemas].sort((a, b) => ordem[a.severidade] - ordem[b.severidade]).map((p) => p.codigo))];
+  return (
+    <div className="space-y-4">
+      {codigos.map((codigo) => {
+        const ajuda = ajudaProblema(codigo, limites);
+        const doTipo = problemas.filter((p) => p.codigo === codigo);
+        const sev = doTipo.some((p) => p.severidade === 'erro') ? 'erro' : doTipo.some((p) => p.severidade === 'aviso') ? 'aviso' : 'info';
+        return (
+          <Alerta key={codigo} tipo={severidadeParaAlerta(sev)} titulo={ajuda.titulo}>
+            <ul className="mb-2 list-disc pl-5">
+              {doTipo.map((p, i) => (
+                <li key={i}>{p.texto}</li>
+              ))}
+            </ul>
+            <p className="mb-1">
+              <strong>O que significa:</strong> {ajuda.significa}
+            </p>
+            <p className="mb-1 font-semibold">Como ajustar:</p>
+            <ul className="list-disc pl-5">
+              {ajuda.comoAjustar.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          </Alerta>
+        );
+      })}
+      <p className="text-sm text-slate-700">
+        Folgas com cadeado vêm da jornada atual do cadastro e só mudam lá:{' '}
+        <Link className="underline" to={`/funcionarios/${funcionarioId}`}>
+          abrir o cadastro do funcionário
+        </Link>
+        .
+      </p>
+    </div>
   );
 }
 
