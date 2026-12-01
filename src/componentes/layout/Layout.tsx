@@ -90,13 +90,9 @@ export function Layout({ children }: { children: ReactNode }) {
       </a>
       <header className="nao-imprimir sticky top-0 z-30 border-b border-slate-200 bg-white text-marca-800 shadow-sm">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
-          <NavLink to="/" className="flex items-center gap-2 font-bold">
-            <span aria-hidden="true" className="rounded bg-marca-800 px-1.5 py-0.5 text-sm text-white">
-              5x2
-            </span>
-            <span>
-              Jornada 5x2 <span className="hidden font-normal sm:inline">— Adequação à EC 141/2026</span>
-            </span>
+          <NavLink to="/" className="font-titulo text-2xl leading-tight">
+            <span className="font-bold">Jornada 5x2</span>
+            <span className="hidden font-normal sm:inline"> — Adequação à EC 141/2026</span>
           </NavLink>
           <div className="flex shrink-0 items-center gap-3">
             <img src={logoObjetiva} alt="Objetiva Contábil" className="h-6 w-auto sm:h-9" />
