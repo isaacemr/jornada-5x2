@@ -63,6 +63,17 @@ describe('plano de ação', () => {
     expect(t.some((x) => x.id === 'auto:lei-complementar')).toBe(true);
   });
 
+  it('12x36: tarefa própria de compensar ou pagar o excedente, fora da "nova jornada" da etapa 2', () => {
+    const t = gerarTarefasAuto(base);
+    const doze = t.find((x) => x.id === 'auto:12x36')!;
+    expect(doze.titulo).toMatch(/12x36 \(1 funcionário/);
+    expect(doze.descricao).toMatch(/Decreto nº 13\.173\/2026, art\. 3º.*8h40 por mês/);
+    expect(doze.etapa).toBe('etapa2');
+    // O vigia (12x36) não entra na contagem de quem precisa de nova jornada para 40 h.
+    const so12x36 = { ...base, funcionarios: base.funcionarios.filter((f) => f.escalaAtual === '12x36') };
+    expect(gerarTarefasAuto(so12x36).find((x) => x.id === 'auto:planejar2')!.titulo).toBe('Planejar a redução para 40 h');
+  });
+
   it('eSocial: dia 15 do mês seguinte', () => {
     expect(diaDoMesSeguinte('2026-12-16', 15)).toBe('2027-01-15');
     expect(diaDoMesSeguinte('2027-12-16', 15)).toBe('2028-01-15');

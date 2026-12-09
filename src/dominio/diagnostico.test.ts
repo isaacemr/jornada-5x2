@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { funcionariosExemplo } from '../dados/exemplo';
 import { gradeUniforme } from '../dados/padroes';
-import { contextoDiagnostico, diagnosticar, indicadores, type ContextoDiagnostico } from './diagnostico';
+import { contextoDiagnostico, diagnosticar, excessoMensal12x36, indicadores, type ContextoDiagnostico } from './diagnostico';
 import { calcularPrazos } from './etapas';
 import type { ConfigEmpresa, DiaSemana, Funcionario, GradeSemanal } from './tipos';
 
@@ -91,17 +91,30 @@ describe('diagnóstico', () => {
     expect(d.status).toBe('depende_acordo');
   });
 
-  it('12x36 (média 42 h): depende de acordo na etapa 1 e precisa mudar na etapa 2', () => {
+  it('12x36 (média 42 h), Decreto 13.173/2026 art. 3º: continua; na etapa 2 o excedente é compensado ou pago', () => {
     const g = gradeUniforme(['seg', 'qua', 'sex'], '19:00', '07:00', 60);
     const d = diagnosticar(func(g, { escalaAtual: '12x36', jornadaSemanalContratualMin: 42 * 60 }), ctx());
-    expect(d.status).toBe('depende_acordo');
-    expect(d.etapa2.resultado).toBe('falha');
+    // Etapa 1: 42 h de média não passa do limite; não depende mais de acordo para continuar.
+    expect(d.etapa1.resultado).toBe('ok');
+    expect(d.etapa1.motivos[0].texto).toMatch(/Decreto nº 13\.173\/2026, art\. 3º/);
+    // Etapa 2: 2 h por semana acima de 40 h → cerca de 8h40 por mês a compensar ou pagar.
+    expect(d.status).toBe('ajustar_etapa2');
+    expect(d.etapa2.motivos[0].severidade).toBe('aviso');
+    expect(d.etapa2.motivos[0].texto).toMatch(/Pode manter a 12x36.*8h40 por mês.*compensadas ou pagas como hora extra/);
+    expect(d.resumoCurto).toMatch(/compensar ou pagar cerca de 8h40 por mês/);
   });
 
-  it('12x36 com acordo: ajustar até a etapa 2', () => {
+  it('12x36: o resultado não depende mais da resposta sobre acordo coletivo', () => {
     const g = gradeUniforme(['seg', 'qua', 'sex'], '19:00', '07:00', 60);
-    const d = diagnosticar(func(g, { escalaAtual: '12x36', jornadaSemanalContratualMin: 42 * 60 }), ctx({ acordoRegimeCompensatorio: 'sim' }));
-    expect(d.status).toBe('ajustar_etapa2');
+    const f = func(g, { escalaAtual: '12x36', jornadaSemanalContratualMin: 42 * 60 });
+    for (const resposta of ['sim', 'nao', 'nao_sei'] as const) {
+      expect(diagnosticar(f, ctx({ acordoRegimeCompensatorio: resposta })).status).toBe('ajustar_etapa2');
+    }
+  });
+
+  it('horas por mês acima do limite na 12x36', () => {
+    expect(excessoMensal12x36(42 * 60, 40 * 60)).toBe(520); // 2 h × 52/12 = 8h40
+    expect(excessoMensal12x36(42 * 60, 42 * 60)).toBe(0);
   });
 
   it('problema de CLT (intervalo) impede "adequado"', () => {
@@ -143,13 +156,13 @@ describe('indicadores e dados de exemplo', () => {
     expect(i.porStatus.adequado).toBe(1);
   });
 
-  it('exemplo: maioria precisa ajustar até a etapa 1, um adequado, o vigia depende de acordo', () => {
+  it('exemplo: maioria precisa ajustar até a etapa 1, um adequado, o vigia (12x36) até a etapa 2', () => {
     const c = ctx();
     const diags = funcionariosExemplo().map((f) => diagnosticar(f, c));
     const i = indicadores(diags);
     expect(i.total).toBeGreaterThanOrEqual(15);
     expect(i.porStatus.adequado).toBe(1);
-    expect(i.porStatus.depende_acordo).toBe(1);
+    expect(i.porStatus.ajustar_etapa2).toBe(1);
     expect(i.porStatus.ajustar_etapa1).toBe(i.total - 2);
   });
 });

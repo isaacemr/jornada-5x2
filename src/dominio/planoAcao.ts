@@ -5,9 +5,9 @@
  */
 import { REGRAS } from '../config/regras-ec141';
 import { domingoACadaSemanas, textoRegraDomingo } from './domingos';
-import { contextoDiagnostico, diagnosticar } from './diagnostico';
+import { contextoDiagnostico, diagnosticar, excessoMensal12x36 } from './diagnostico';
 import { PORTES_PEQUENOS, type Prazos } from './etapas';
-import { formatarData, lerData, dataISO, somarDias } from './tempo';
+import { formatarData, formatarDuracao, lerData, dataISO, somarDias } from './tempo';
 import type { Empresa, EscalaSetor, Funcionario, Tarefa } from './tipos';
 
 export interface TarefaPlano extends Tarefa {
@@ -37,7 +37,9 @@ export function gerarTarefasAuto(e: EntradaPlano): TarefaPlano[] {
   const diags = e.funcionarios.map((f) => ({ f, d: diagnosticar(f, ctx, 'atual'), dv: diagnosticar(f, ctx) }));
   const precisamE1 = diags.filter((x) => x.d.status !== 'adequado');
   const semNovaE1 = precisamE1.filter((x) => !x.f.gradeNova);
-  const precisamE2 = diags.filter((x) => !x.dv.adequadoEtapa2);
+  // 12x36 não troca de jornada na etapa 2: o excedente é compensado ou pago (Decreto 13.173/2026, art. 3º).
+  const em12x36 = diags.filter((x) => x.f.escalaAtual === '12x36' && !x.f.gradeNova);
+  const precisamE2 = diags.filter((x) => !x.dv.adequadoEtapa2 && !em12x36.includes(x));
   const N = e.empresa?.config.domingoFolgaACadaSemanas ?? REGRAS.domingos.homensRegraGeral;
   const setores = new Set(e.funcionarios.map((f) => f.setor));
   const continua = !!e.empresa?.atividadeContinua;
@@ -233,6 +235,20 @@ export function gerarTarefasAuto(e: EntradaPlano): TarefaPlano[] {
     rota: '/jornada',
     cumpridaAuto: e.funcionarios.length > 0 && precisamE2.length === 0,
   });
+  if (em12x36.length) {
+    add({
+      id: 'auto:12x36',
+      titulo: `Definir a compensação ou o pagamento das horas excedentes na 12x36 (${em12x36.length} funcionário(s))`,
+      descricao: `A 12x36 pode continuar. Quando a média do mês calendário passar do limite semanal, as horas acima devem ser compensadas ou pagas como extras, nos termos da convenção ou acordo coletivo (${REGRAS.clt.regime12x36.excedente.norma}). Na etapa 2 são cerca de ${formatarDuracao(
+        excessoMensal12x36(REGRAS.clt.regime12x36.mediaSemanalMin, REGRAS.etapa2.limiteSemanalMin),
+      )} por mês por pessoa.`,
+      responsavel: 'RH/DP',
+      prazo: somarDias(E2, -60),
+      etapa: 'etapa2',
+      rota: '/funcionarios',
+      cumpridaAuto: false,
+    });
+  }
   add({
     id: 'auto:acordos2',
     titulo: 'Revisar acordos de transição',

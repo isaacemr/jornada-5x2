@@ -42,6 +42,14 @@ export interface Diagnostico {
 const pior = (a: Resultado, b: Resultado): Resultado =>
   a === 'falha' || b === 'falha' ? 'falha' : a === 'depende' || b === 'depende' ? 'depende' : 'ok';
 
+/**
+ * Horas por mês acima do limite semanal na 12x36, pela média (semanas por mês = 52/12).
+ * O valor de cada mês varia com o número de plantões; a apuração é feita no mês calendário.
+ */
+export function excessoMensal12x36(mediaSemanalMin: number, limiteSemanalMin: number): number {
+  return Math.max(0, Math.round((mediaSemanalMin - limiteSemanalMin) * REGRAS.semanasPorMes));
+}
+
 /** Converte a resposta "há acordo coletivo?" no resultado da checagem. */
 function porAcordo(resposta: SimNaoNaoSei): Resultado {
   return resposta === 'sim' ? 'ok' : resposta === 'nao' ? 'falha' : 'depende';
@@ -71,22 +79,21 @@ function avaliarEtapa(etapa: 1 | 2, m: Medidas, ctx: ContextoDiagnostico): Avali
   const nome = `etapa ${etapa}`;
 
   if (m.e12x36) {
-    if (m.semanal > L.limiteSemanalMin) {
+    // Decreto 13.173/2026, art. 3º: a 12x36 continua; a média acima do limite, no mês calendário, é compensada ou paga.
+    const norma = REGRAS.clt.regime12x36.excedente.norma;
+    const excesso = m.semanal - L.limiteSemanalMin;
+    if (excesso > 0) {
       r = 'falha';
       motivos.push({
-        codigo: `E${etapa}_12X36_MEDIA`,
-        severidade: 'erro',
-        texto: `Escala 12x36 com média de ${formatarDuracao(m.semanal)} por semana — acima do limite de ${formatarDuracao(L.limiteSemanalMin)} da ${nome}. Será preciso mudar a escala ou reduzir as horas.`,
+        codigo: `E${etapa}_12X36_EXCEDENTE`,
+        severidade: 'aviso',
+        texto: `Pode manter a 12x36, mas a média de ${formatarDuracao(m.semanal)} passa do limite de ${formatarDuracao(L.limiteSemanalMin)} da ${nome}. As horas acima (cerca de ${formatarDuracao(excessoMensal12x36(m.semanal, L.limiteSemanalMin))} por mês) devem ser compensadas ou pagas como hora extra, nos termos da convenção/acordo coletivo (${norma}).`,
       });
     } else {
-      r = porAcordo(ctx.config.acordoRegimeCompensatorio);
       motivos.push({
         codigo: `E${etapa}_12X36`,
-        severidade: r === 'ok' ? 'info' : 'aviso',
-        texto:
-          r === 'ok'
-            ? `Escala 12x36 mantida como regime compensatório previsto em convenção/acordo coletivo (média de ${formatarDuracao(m.semanal)}).`
-            : `Escala 12x36 só pode continuar se a convenção/acordo coletivo a previr como regime compensatório excepcional, respeitando ${formatarDuracao(L.limiteSemanalMin)} de média.`,
+        severidade: 'info',
+        texto: `Escala 12x36 com média de ${formatarDuracao(m.semanal)}, dentro do limite de ${formatarDuracao(L.limiteSemanalMin)} da ${nome}. Nos meses em que a média passar do limite (mais plantões no mês), o excedente deve ser compensado ou pago como hora extra, nos termos da convenção/acordo coletivo (${norma}).`,
       });
     }
     return { resultado: r, motivos };
@@ -150,7 +157,12 @@ function resumoCurto(status: StatusDiagnostico, m: Medidas, temCLT: boolean): st
   if (status === 'adequado') return 'Já atende às etapas 1 e 2.';
   const alvo = status === 'ajustar_etapa2' ? REGRAS.etapa2 : REGRAS.etapa1;
   const partes: string[] = [];
-  if (m.e12x36) partes.push(`escala 12x36 (média de ${formatarDuracao(m.semanal)})`);
+  if (m.e12x36)
+    partes.push(
+      `escala 12x36 com média de ${formatarDuracao(m.semanal)}, acima de ${formatarDuracao(alvo.limiteSemanalMin)}: compensar ou pagar cerca de ${formatarDuracao(
+        excessoMensal12x36(m.semanal, alvo.limiteSemanalMin),
+      )} por mês como hora extra`,
+    );
   else {
     if (m.dias > alvo.diasTrabalhoMaxSemana) partes.push(`${m.dias} dias de trabalho — precisa de 2 folgas`);
     if (m.semanal > alvo.limiteSemanalMin) partes.push(`${formatarDuracao(m.semanal)} semanais — limite ${formatarDuracao(alvo.limiteSemanalMin)}`);

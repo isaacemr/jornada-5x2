@@ -29,6 +29,13 @@ A regra muda conforme o sexo cadastrado de cada funcionário e é aplicada pesso
 
 A calculadora de cobertura estima as contratações na mesma proporção de mulheres da equipe do setor.
 
+### Escala 12x36
+
+O Decreto nº 13.173/2026, art. 3º, que regulamenta a EC 141/2026, mantém a 12x36. Quando a jornada resultar, no mês calendário, em média acima do limite semanal da Constituição, as horas excedentes devem ser compensadas ou pagas como hora extra. A forma segue a convenção ou o acordo coletivo.
+
+- **Etapa 1 (42 h):** a média de 42 h da 12x36 fica dentro do limite; meses com mais plantões podem passar dele.
+- **Etapa 2 (40 h):** o diagnóstico aponta cerca de 8h40 por mês por pessoa a compensar ou pagar, e o plano de ação cria uma tarefa para definir isso.
+
 Para conhecer o sistema, use **Backup e dados de exemplo → Carregar exemplo**. Ele carrega um supermercado **fictício** com 16 funcionários, a maioria em 6x1, que abre aos domingos.
 
 ## Uso no dia a dia (Windows)

@@ -222,6 +222,18 @@ export const REGRAS = {
       mediaSemanalMin: h(42),
       fonte: 'CLT art. 59-A',
       confirmarNoTextoOficial: false,
+      /**
+       * Decreto nº 13.173, de 19/11/2026 (regulamenta a EC 141/2026), art. 3º: na 12x36, quando a jornada
+       * resultar, no mês calendário, em média superior ao limite semanal constitucional, fica assegurada a
+       * compensação das horas ou o pagamento de horas extras, nos termos da convenção ou acordo coletivo.
+       * A escala pode continuar; o excedente é compensado ou pago.
+       */
+      excedente: {
+        norma: 'Decreto nº 13.173/2026, art. 3º',
+        publicacao: '2026-11-19',
+        apuracao: 'mês calendário',
+        confirmarNoTextoOficial: true,
+      },
     },
   },
 

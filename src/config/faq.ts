@@ -102,7 +102,11 @@ export const FAQ: Pergunta[] = [
   {
     pergunta: 'E a escala 12x36?',
     resposta: [
-      `A 12x36 tem média de ${formatarDuracao(REGRAS.clt.regime12x36.mediaSemanalMin)} por semana. Na etapa 1 pode continuar se a convenção/acordo coletivo a previr como regime compensatório. Na etapa 2 (limite de ${formatarDuracao(e2.limiteSemanalMin)}) precisará ser redesenhada.`,
+      `Pode continuar. O ${REGRAS.clt.regime12x36.excedente.norma} garante a quem trabalha em 12x36 a compensação das horas ou o pagamento de horas extras quando a jornada resultar, no ${REGRAS.clt.regime12x36.excedente.apuracao}, em média superior ao limite semanal da Constituição. A forma (compensar ou pagar) segue a convenção ou o acordo coletivo.`,
+      `A 12x36 tem média de ${formatarDuracao(REGRAS.clt.regime12x36.mediaSemanalMin)} por semana. Na etapa 1 (limite de ${formatarDuracao(e1.limiteSemanalMin)}) fica dentro do limite na média, mas meses com mais plantões podem passar dele: confira mês a mês.`,
+      `Na etapa 2 (limite de ${formatarDuracao(e2.limiteSemanalMin)}) a média passa do limite em ${formatarDuracao(REGRAS.clt.regime12x36.mediaSemanalMin - e2.limiteSemanalMin)} por semana, cerca de ${formatarDuracao(
+        Math.round((REGRAS.clt.regime12x36.mediaSemanalMin - e2.limiteSemanalMin) * REGRAS.semanasPorMes),
+      )} por mês, a compensar ou pagar como hora extra.`,
     ],
   },
   {
