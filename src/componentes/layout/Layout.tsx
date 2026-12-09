@@ -90,7 +90,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </a>
       <header className="nao-imprimir sticky top-0 z-30 border-b border-slate-200 bg-white text-marca-800 shadow-sm">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
-          <NavLink to="/" className="font-titulo text-2xl leading-tight">
+          <NavLink to="/" className="font-titulo text-2xl leading-tight text-black">
             <span className="font-bold">Jornada 5x2</span>
             <span className="hidden font-normal sm:inline"> — Adequação à EC 141/2026</span>
           </NavLink>
